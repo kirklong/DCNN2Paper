@@ -1,0 +1,234 @@
+DCNN2 Rubin CNN — Validation Loss Plateau Diagnosis
+====================================================
+Date: 2026-03-04
+Model: 6-band Rubin/LSST CNN for AGN reverberation mapping
+Observation: Val loss plateaus after ~3 epochs (~80 -> ~0.003, then flat epochs 4-10)
+             Train loss is ~3-4x higher than val loss throughout
+
+CRITICAL UPDATE 2026-04-21:
+  This historical diagnosis predates the discovery that the current Rubin
+  training target is normalized incorrectly. The loader independently
+  normalizes every TF band to the same sum, erasing u-band/reference-band
+  amplitude ratios before training. Treat sparse-target, architecture, and loss
+  conclusions here as secondary until RUBIN_CRITICAL_NORMALIZATION_FIX.md is
+  implemented and the models are retrained.
+
+
+========================================================================
+1. FINDINGS
+========================================================================
+
+1.1 CRITICAL: Sparse Target Signal (MSE diluted by zeros)
+---------------------------------------------------------
+Transfer functions (TFs) sum to 1.0 over 3653 time points but have physical
+support over only ~1-100 days. This means ~95-99% of target Y values are
+near-zero. MSE computed over all 3653 points means that predicting ~0
+everywhere already achieves very low loss. The model quickly learns this
+"near-zero baseline" in the first 2-3 epochs and then plateaus because the
+remaining signal (the actual TF shape) contributes a tiny fraction of the
+overall MSE.
+
+This is almost certainly the #1 cause of the plateau.
+
+Back-of-envelope: if TF support is ~50 points out of 3653, then the
+non-zero region contributes only 50/3653 ~ 1.4% of the total MSE. The
+gradient signal from learning TF shape is swamped by the gradient signal
+from pushing everything else toward zero.
+
+1.2 Train > Val Loss Gap is a Reporting Artifact
+-------------------------------------------------
+trainModel! (DCNN.jl:556-582) SUMS loss across batches rather than averaging.
+- Training: 24000 samples / 64 batch = 375 batches
+- Validation: 6000 samples / 64 batch = 94 batches
+- Ratio: 375/94 ~ 4x — matches the observed gap exactly
+
+Per-batch losses are comparable between train and val. This is cosmetic but
+confusing. Fix: divide accumulated loss by number of batches.
+
+1.3 Regularization May Suppress Fine Structure
+-----------------------------------------------
+Current settings: lambda_tv=0.05, lambda_curv=0.005, decay=0.95/epoch.
+At epoch 4, lambda_tv is still 0.041.
+
+Total Variation (TV) penalty actively smooths predictions, penalizing
+sharp features. With the MSE gradient already tiny (due to sparse targets),
+the regularization gradient can dominate, preventing the network from
+learning band-differentiated TF shapes.
+
+1.4 No Learning Rate Schedule
+------------------------------
+Fixed lr=3e-4 with Adam. schedule=false in trainModel! call (train_rubin.jl
+does not pass schedule=true). After the rapid initial descent, Adam's
+per-parameter adaptive rates may become too conservative to escape the
+plateau. A warmup + cosine decay or step-decay schedule could help.
+
+1.5 Huge Convolution Filters
+------------------------------
+With nT=3653:
+  smallFilter  = 36
+  mediumFilter = 73
+  mediumFilter2= 365
+  largeFilter  = 730
+
+A Conv(730, 32->32) layer has ~748K parameters. These enormous kernels are
+parameter-heavy, slow to converge, and may not be necessary if the TF
+support is only ~50-100 points. Smaller filters with more layers (or
+dilated convolutions) could be more efficient.
+
+1.6 Flat/Zero Lightcurve Inputs in Test Data
+----------------------------------------------
+Some diagnostic plots show completely flat lightcurves (delta_mag=0.0 in
+all bands). Examples: diag_test_bpl_blr_50.png, diag_test_drw_blr_45.png.
+
+Could indicate:
+- Actual data issues (zero-variability AGN parameters)
+- DRW gap-filling artifacts
+- Visualization-only issue (plot scaling)
+
+Need to verify actual tensor values for these samples.
+
+1.7 Augmentation Train/Test Split (Minor)
+------------------------------------------
+Shuffled split at load_rubin_data.jl:342-346 can place different
+augmentations of the same underlying sample into both train and test sets.
+They share the same Y (TF) but have different DRW-augmented X (lightcurves).
+Not true data leakage but violates best practice — could inflate val metrics.
+
+1.8 Output Activation
+-----------------------
+Final layer uses ReLU (DCNN.jl:172), which is correct (TFs >= 0) but:
+- Kills gradients for negative pre-activations (dead neurons)
+- Historical note: no output-side sum-to-1 normalization meant the network had
+  to learn target mass implicitly. Do not add a softmax/per-band output
+  normalization as a fix for the current issue; the corrected target must
+  preserve u-band/reference-band amplitude ratios.
+- Monitor prediction sums and band-sum ratios after the critical target fix.
+
+
+========================================================================
+2. DIAGNOSTIC TESTS TO RUN
+========================================================================
+
+2.1 Zero-Prediction Baseline
+------------------------------
+Compute the MSE of predicting all zeros for every sample. Compare to the
+model's val loss at plateau. If they are similar, this confirms the sparse
+target hypothesis.
+
+Code sketch (Julia):
+  Y_test = <load test targets>  # shape (3653, 6, N)
+  zero_mse = mean(Y_test .^ 2)
+  println("Zero-prediction MSE: $zero_mse")
+  println("Model plateau MSE:   ~0.003")
+
+2.2 Per-Band Loss Breakdown
+-----------------------------
+Compute MSE separately for each of the 6 bands. This reveals whether some
+bands are harder than others and whether the model treats all bands equally.
+
+2.3 Prediction Statistics
+--------------------------
+For model predictions vs truth, compute:
+- mean, std, max, sum per sample
+- Fraction of predictions that are exactly zero (dead ReLU)
+- Histogram of prediction magnitudes vs truth magnitudes
+This will show if the model is just predicting near-zero everywhere.
+
+2.4 TF Support Length Histogram
+--------------------------------
+For training data, compute the number of non-negligible time points per TF
+(e.g., points > 1e-5). Histogram this to understand sparsity distribution.
+This quantifies how much of the target is "real signal" vs padding zeros.
+
+2.5 Test With No Regularization
+---------------------------------
+Set lambda_tv=0, lambda_curv=0 and retrain. If the plateau breaks or
+shifts, regularization is suppressing learning. If unchanged, the issue
+is elsewhere (likely loss formulation).
+
+2.6 Test With Weighted/Masked Loss
+------------------------------------
+Replace MSE with a loss that weights the TF support region more heavily.
+Options:
+a) Mask: only compute loss on time points where truth > threshold
+b) Weight: multiply loss by (1 + alpha * truth) to upweight signal region
+c) Truncate: only use the first ~200 time points (covers most TF support)
+
+Option (c) is simplest and also reduces filter size requirements.
+
+2.7 Test With LR Schedule
+---------------------------
+Try cosine annealing: lr starts at 3e-4, decays to 1e-6 over training.
+Or step decay: halve lr every 5 epochs. Compare plateau behavior.
+
+2.8 Reduce Filter Sizes
+-------------------------
+Try capping the largest filter at ~100 instead of 730. This dramatically
+reduces parameters and may improve convergence. If TF support is only
+~50-100 days, filters larger than ~100 are unlikely to help.
+
+2.9 Verify No Flat Input Samples
+----------------------------------
+Scan training data for samples where all bands have zero or near-zero
+variability. Remove or flag these — they provide no learning signal and
+add noise to the loss.
+
+Code sketch:
+  for i in 1:N
+    max_var = maximum(std(X[:, :, i], dims=1))
+    if max_var < 1e-6
+      println("Sample $i has zero variability")
+    end
+  end
+
+2.10 Input-Output Correlation Check
+--------------------------------------
+For a few samples, verify that longer-delay TFs correspond to redder bands
+(physical expectation). Check that the input lightcurves show the expected
+inter-band time lags. This validates data pipeline correctness.
+
+
+========================================================================
+3. PRIORITY ORDER
+========================================================================
+
+High priority (likely root causes):
+  1. Zero-prediction baseline (2.1) — confirms/refutes main hypothesis
+  2. Prediction statistics (2.3) — shows what model actually learned
+  3. Weighted/masked loss test (2.6) — most promising fix if 2.1 confirms
+
+Medium priority (likely contributing factors):
+  4. No regularization test (2.5)
+  5. LR schedule test (2.7)
+  6. TF support histogram (2.4)
+
+Lower priority (worth checking but less likely root cause):
+  7. Reduce filter sizes (2.8)
+  8. Per-band loss breakdown (2.2)
+  9. Verify flat inputs (2.9)
+  10. Input-output correlation (2.10)
+
+Fix the loss reporting artifact (1.2) regardless — it's a one-line fix
+in DCNN.jl and removes a source of confusion.
+
+
+========================================================================
+4. LIKELY FIX SEQUENCE
+========================================================================
+
+Based on the analysis, the most promising path forward:
+
+Step 1: Truncate output to first ~200 time points (or use masked loss)
+        This addresses the sparse target problem directly.
+
+Step 2: Remove or greatly reduce TV regularization (lambda_tv=0.001 or 0)
+        Let the network learn fine structure.
+
+Step 3: Add LR schedule (cosine decay)
+        Help escape any remaining plateau.
+
+Step 4: Reduce max filter size to ~100
+        Fewer parameters, faster training, sufficient for TF support.
+
+Step 5: Fix loss reporting (divide by n_batches)
+        Cosmetic but important for monitoring.

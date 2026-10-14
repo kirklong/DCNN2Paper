@@ -1,0 +1,31 @@
+Sample: blr_test_sample_crossed.jld2 (source: crossed_100000.jld2, test split)
+Sampling seed: 2026; strata: subtype x regime (proportional)
+
+pool    N=15140
+   ridge                  0.051
+   gaussian_ellipse       0.051
+   exponential_ellipse    0.050
+   separable_exponential  0.051
+   gaussian_blobs         0.051
+   diskwind               0.248
+   cloud                  0.248
+   hybrid                 0.250
+   dense_daily fraction   0.500
+   short-tier fraction    0.750
+   has negative lag       0.052
+   baseline [d] q10/50/90 176 / 731 / 2.66e+03
+   line-core SNR q10/50/90 19.8 / 41.3 / 78.7
+sample  N=35
+   ridge                  0.057
+   gaussian_ellipse       0.057
+   exponential_ellipse    0.057
+   separable_exponential  0.057
+   gaussian_blobs         0.057
+   diskwind               0.229
+   cloud                  0.229
+   hybrid                 0.257
+   dense_daily fraction   0.486
+   short-tier fraction    0.743
+   has negative lag       0.057
+   baseline [d] q10/50/90 182 / 790 / 3.18e+03
+   line-core SNR q10/50/90 21.7 / 43.9 / 78

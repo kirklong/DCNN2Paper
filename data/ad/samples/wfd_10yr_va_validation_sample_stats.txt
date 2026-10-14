@@ -1,0 +1,10 @@
+Sample: wfd_10yr_va_validation_sample.jld2  (source: wfd_10yr_va_test.jld2)
+Validation pool: 10000; unreliable-template samples excluded: 1911
+Sampling seed: 2026; strata: shape_type x has_blr (proportional)
+
+pool       N=8089   ad=0.50 gaussian=0.25 exponential=0.25 has_blr=0.33
+             redshift q10/50/90: 0.0544 / 0.346 / 1.09 | log_mass: 7.78 / 8.69 / 9.27
+             mean delay u [d]: 1.25 / 5.17 / 8.95 | y [d]: 4.5 / 18.3 / 30.4
+sample     N=20     ad=0.50 gaussian=0.25 exponential=0.25 has_blr=0.35
+             redshift q10/50/90: 0.0449 / 0.34 / 1.09 | log_mass: 7.78 / 8.57 / 9.14
+             mean delay u [d]: 1.11 / 4.97 / 9.22 | y [d]: 3.42 / 17.1 / 32.5

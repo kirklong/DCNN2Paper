@@ -1,0 +1,74 @@
+1. generate training samples as close as possible to the possible types of simulations as listed in the various READMEs on the sciserver 
+    a. at least one set includes BLR contamination, so sometimes add this?
+    b. use DRW continuum stuff following MaCleod Stripe-82 quasar samples, correlations with BH mass and luminosity: https://iopscience.iop.org/article/10.1088/0004-637X/721/2/1014/pdfc 
+    c. don't need to worry about negative lags, but if you can handle it it is nice bonus for future 
+    d. everything in "observer" frame = no redshift. should I include redshift when simulating? probably doesn't matter to models inversion just gets stretched?
+2. add observational noise using `rubin_sim` (https://rubin-sim.lsst.io/user-guide.html) -- example is actually in the jupyter notebook so pipeline already there amazing!
+    a. include clipping at mag limits
+    b. include realistic dropout fractions (notice that it is different per band, generate some statistics on this)
+3. train with large number of samples (~1 million?) on alpine 
+4. profit :) 
+
+====== ACCRETION DISK TRANSFER FUNCTIONS (ADtransfer.jl) ======
+Implemented 2/13/2026 - Novikov-Thorne thin disk model
+
+Key features:
+  - Full GR corrections (Kerr metric gravitational redshift + Doppler beaming)
+  - Page-Thorne temperature profile for spinning black holes
+  - Lamppost corona geometry for X-ray reprocessing
+  - Wavelength-dependent transfer functions (τ ~ λ^(4/3) scaling)
+  - Configurable parameters: mass, spin, inclination, Eddington ratio, etc.
+
+Based on: JFagin/Quasar_ML repository (TF.py, TF_numpy_with_brightness.py)
+Reference physics: Novikov & Thorne (1973), Page & Thorne (1974)
+
+Usage:
+  include("challenge/ADtransfer.jl")
+  using .ADtransfer
+  
+  params = AccretionDiskParams(log_mass=8.0, spin=0.5, inclination=30.0, ...)
+  τ, Ψ = generate_transfer_function(params, [3500.0, 4700.0, 6200.0])
+  
+  # Or generate training samples:
+  Ψ_samples, params_samples, τ = generate_ad_training_samples(1000)
+
+Test script: challenge/test_ADtransfer.jl
+
+
+Misc notes:
+    a. code should handle variable number of observed bands -- should I just do everything "1D" (band - continuum, no multiple band construction?)
+    b. indices are not the same objects in 1yr, 3yr, 10yr directories (each one independent sample)
+    c. deadline of 4/1 coming up quick!
+
+====== TODO: NEXT DATA REGENERATION ======
+
+CRITICAL TF target normalization fix (identified 2026-04-21):
+  The previous Rubin training path independently normalized every target band
+  to the same sum in load_rubin_data.jl, then applied y_scale. The loader-side
+  scaling is now fixed, but the local 50k WFD/DDF 1yr, 3yr, and 10yr datasets
+  sampled on 2026-04-21 are still stored with every Ψ_AD band integrating to 1.
+
+  Fix before any new scientific training run:
+    - keep per-band-normalized kernels for convolution
+    - save/load a separate u-band/reference-band-normalized CNN target
+    - keep the fixed load-time u-band-derived scaling
+    - apply one scale factor from the u-band target to all bands
+    - add tests that fail if loaded target band sums are all forced equal
+
+  Existing local 50k models/predictions are pipeline smoke outputs, not final
+  scientific predictions, until this is fixed and the models are retrained.
+
+BLR normalization fix (identified 2026-03-30):
+  When BLR contamination is added, the per-band TF normalization currently uses
+  the contaminated (AD+BLR) integral. This means the target Ψ_AD has ∫Ψ_AD dτ < 1
+  for BLR samples, forcing the network to learn the AD/BLR amplitude partition
+  in addition to the AD TF shape.
+
+  Fix: normalize target TFs by the AD-only integral so ∫Ψ_AD dτ is consistent
+  regardless of BLR presence. This lets the network focus on recovering the AD
+  TF shape and learning to ignore BLR contamination as noise.
+
+  The concern that AD-only normalization would create an "easy signal" (BLR samples
+  having systematically higher lightcurve variability) is unlikely to matter in
+  practice — variability amplitude already spans a wide range due to driving
+  parameters, mass, and redshift.

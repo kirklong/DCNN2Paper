@@ -1,0 +1,44 @@
+# Python environment for PythonCall.jl.
+#
+# WHY THIS FILE MUST EXIST: without it, PythonCall provisions its own conda env
+# with the newest available Python and NONE of the packages src/ad/lsst_pipeline.py
+# needs. Observed on 2026-07-24: a bare run built Python 3.14.6 with no eztao, so
+# the generator failed at the LSST pipeline. This file makes the environment
+# declared and reproducible instead of accidental.
+#
+# python 3.11 matches the cluster environment the paper's data were generated in. It
+# is NOT required to fix the old PyCall segfault — PythonCall alone fixed that at
+# Python 3.12.7. It is pinned for local/cluster parity and to keep eztao/celerite on
+# a Python they are known to build against.
+#
+# numpy is held below 2: celerite compiles against the numpy 1 C API, and the major
+# version is also a determinism pin — numpy 2 changed integer promotion and some
+# reduction orderings, and generated datasets are compared bit-identically
+# (see tests/shared/compare_golden.jl).
+#
+# ON A CLUSTER with its own conda environment (e.g. one whose jax is built against
+# the site CUDA), activate it and export DCNN2_USE_SYSTEM_PYTHON=1 before sourcing
+# scripts/hpc/cluster_env.sh: that sets JULIA_CONDAPKG_BACKEND=Null and points
+# PythonCall at the activated interpreter, so this file is then inert.
+
+[deps]
+python = "3.11"
+numpy = ">=1.24,<2"
+pandas = ">=2.0"
+pyarrow = ">=12"
+scipy = ">=1.10"
+h5py = ">=3.8"
+
+[pip.deps]
+# eztao is PyPI-only (not on conda-forge). celerite is declared explicitly even
+# though eztao depends on it, so a C-extension/numpy-ABI build failure surfaces at
+# env-build time rather than at the first import inside a long generation run.
+eztao = ""
+celerite = ""
+# jax/tinygp/jaxopt are used only by drw_conditional_sample (the retired DRW
+# gap-fill path). CPU wheels are declared here; for GPU, see the note in
+# scripts/hpc/supercomputer_installation.txt.
+jax = ""
+jaxlib = ""
+tinygp = ""
+jaxopt = ""

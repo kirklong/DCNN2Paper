@@ -1,0 +1,12 @@
+Sample: ddf_cont_va_validation_sample.jld2  (source: toy_data_mixed_ad50_gauss25_exp25_rubinparquet_50000_ddf_trueadredshift_mixeddriving_blr_cont_va.jld2)
+Validation pool: 10000; unreliable-template samples excluded: 0
+Sampling seed: 2026; strata: shape_type x has_blr (proportional)
+
+pool       N=10000  ad=0.50 gaussian=0.25 exponential=0.25 has_blr=0.34
+             redshift q10/50/90: 0.0508 / 0.33 / 1.06 | log_mass: 7.79 / 8.69 / 9.26
+             mean delay u [d]: 1.26 / 5.15 / 8.99 | y [d]: 4.49 / 18.3 / 30.6
+             observed span [yr]: 1.88 / 5.49 / 9.11
+sample     N=20     ad=0.50 gaussian=0.25 exponential=0.25 has_blr=0.35
+             redshift q10/50/90: 0.128 / 0.425 / 1.39 | log_mass: 7.64 / 8.75 / 9.19
+             mean delay u [d]: 1.14 / 4.54 / 8.29 | y [d]: 4.07 / 17 / 27.1
+             observed span [yr]: 1.97 / 6.26 / 8.65

@@ -1,0 +1,17 @@
+# Python environment built by CondaPkg/PythonCall on first use
+.CondaPkg/
+__pycache__/
+*.pyc
+
+# Local outputs
+*.log
+/scratch/
+
+# ── HELD: synthetic Rubin observation pipeline + cadence tables ──────────────
+# Not released until the cadence-table provider approves distribution.
+# Delete this block to release them (see docs/OBSERVATION_PIPELINE.md).
+/src/ad/lsst_pipeline.py
+/data/reference/fromWeixiang/
+/mock_data_generation/ad/build_sample_cadence_parquet.py
+/scripts/samples/make_cadence_subset.jl
+/docs/OBSERVATION_PIPELINE.md

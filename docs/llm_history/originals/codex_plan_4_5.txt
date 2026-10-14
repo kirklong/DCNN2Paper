@@ -1,0 +1,31 @@
+Codex Plan 4/5
+
+Critical update 2026-04-21
+- This plan predates the discovery that the Rubin training target was
+  normalized incorrectly. The loader-side scaling is now fixed, but generated
+  targets/models still need regeneration and retraining. Finish
+  RUBIN_CRITICAL_NORMALIZATION_FIX.md before prioritizing the moment-loss and
+  sampling changes below for another large AD run.
+
+Context
+- The current CNN stack learns short-lag Gaussian and mixed Gaussian/exponential transfer functions well, but loses accuracy on accretion-disk (AD) transfer functions.
+- The saved AD runs suggest the model is not failing to optimize. Instead, it tends to regress toward inward-shifted, overly generic AD shapes with reduced cross-band lag spread and suppressed tail skewness.
+
+Main diagnosis
+- AD toy samples are drawn from a narrow, correlated physical manifold rather than from an evenly covered shape space.
+- The accepted AD pool is strongly concentrated at low mean delays, so uniform sampling from the pool biases the training set toward short-lag responses.
+- The current loss is dominated by pointwise bin matching and smoothness. That rewards average templates but does not explicitly enforce the physically meaningful moments that distinguish AD responses.
+
+Recommended improvements
+1. Balance AD sampling by mean-delay bins rather than drawing uniformly from the accepted AD pool.
+2. Add moment-aware loss terms for per-band mean delay, width, and skewness while retaining an ordinary MSE term.
+3. Keep the support-weighted loss because it still helps sparse TF targets, but pair it with the plain MSE term so global shape matching remains rewarded.
+4. Revisit use of the dual-head model once the new loss is in place. AD inference should benefit more from driving/response disentanglement than the easy Gaussian toys do.
+5. Make color channels informative for AD experiments by tying the observed SED to physical AD parameters instead of using only a random magnitude offset with a fixed wavelength slope.
+6. Expand diagnostics beyond mean delay to include width, skewness, and cross-band lag spread.
+
+Implementation for this round
+- Implement balanced AD sampling in generate_toy_data.jl.
+- Implement moment-aware TF losses in DCNN.jl.
+- Keep the ordinary MSE term in the TF loss alongside the existing support-weighted term.
+- Expose the new loss weights in train_rubin.jl and save them in training_config.jld2.
