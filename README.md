@@ -171,7 +171,7 @@ While the full datasets are too large to host here, they are of course available
 
 ```bash
 # 1. 10 yr parent dataset (50 shards in parallel, merged), plus 3 yr and 1 yr time-trims.
-#    WFD used VARIABILITY_SCALE=0.51; DDF used 0.53. Needs the observation step (see below).
+#    WFD used VARIABILITY_SCALE=0.51; DDF used 0.53. Set the mean-magnitude template directory first (see below).
 SCRATCH_ROOT=/my/output DATA_VERSION=va TOTAL_SAMPLES=50000 N_SHARDS=50 SEED=42 \
 GEN_THREADS=1 LATENT_STEPS_PER_DAY=24 VARIABILITY_SCALE=0.53 KEEP_SHARDS=1 \
     bash mock_data_generation/ad/run_generate_profile_datasets.sh DDF
@@ -184,7 +184,18 @@ julia --project=. mock_data_generation/ad/resample_rubin_dataset_lengths.jl \
 julia --project=. mock_data_generation/ad/subset_test_split.jl IN.jld2 OUT_test.jld2 --seed 42 --train_frac 0.8
 ```
 
-**Not yet included: the synthetic Rubin observation step.** The paper's AD datasets were made in two stages. First, a dense lightcurve is simulated for each object (driving lightcurve + transfer functions; [`generate_toy_data.jl`](mock_data_generation/ad/generate_toy_data.jl), [`src/ad/`](src/ad), [`src/shared/`](src/shared)). Then it is degraded to realistic Rubin WFD/DDF photometry: real visit times, per-visit depths and noise, and saturation and faint limits. The second stage, together with the survey cadence tables it reads, will be added in a later release. Until then, the launcher above (which always uses `--rubin_pipeline`) stops with "Cadence parquet not found". The shipped data samples already contain the observed photometry of every object. 
+The AD launcher uses the included [Rubin observation pipeline](src/ad/lsst_pipeline.py) and the full cadence tables used for the paper. We thank Weixiang Yu for providing the WFD cadence table and approving the release.
+
+| Survey | Cadence table | Override for a custom table |
+| --- | --- | --- |
+| Wide-Fast-Deep (WFD) | [`lsst_cadence.parquet`](data/reference/fromWeixiang/lsst_cadence.parquet) | `DCNN2_WFD_CADENCE_PATH` |
+| Deep Drilling Fields (DDF) | [`lsst_cadence_ddf.parquet`](data/reference/fromWeixiang/lsst_cadence_ddf.parquet) | `DCNN2_DDF_CADENCE_PATH` |
+
+Each table supplies the visit times, passbands, and per-visit 5σ depths used to sample the dense lightcurves and simulate measurement noise and detection limits. Custom tables need the columns `loc_idx`, `observationStartMJD`, `fiveSigmaDepth`, and `filter`.
+
+The cadence files supply the observing schedule and depth. The generator also needs **mean-magnitude templates** from the companion Rubin/LSST AGN lightcurve challenge. Contact the corresponding author for the original 10-year template inputs used in the paper, and point `DCNN2_DDF_TEMPLATE_DIR` or `DCNN2_WFD_TEMPLATE_DIR` at the corresponding directory before running the launcher. The launcher defaults to `data/reference/challenge/DDF/DDF_10year` or `data/reference/challenge/WFD/WFD_10year`. The templates are unnecessary for inference with the released samples, which already contain the degraded photometry.
+
+For new simulations, you can supply your own magnitude catalogue. The loader expects six files per object, named `lc_<NNNNN>_<band>band.txt` for the `ugrizy` bands, with whitespace-separated `time mag mag_err` columns. It uses the mean of the magnitude column, so one row per band suffices. WFD draws catalogue entries independently of cadence. DDF uses position `loc_idx + 1` in the sorted complete catalogue when available. Preserve the original zero-padded template order to reproduce the paper's DDF brightness–cadence pairing.
 
 ### BLR
 
